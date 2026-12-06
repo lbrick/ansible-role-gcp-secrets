@@ -17,6 +17,8 @@
   register: gcloud_check
   ignore_errors: true
   changed_when: false
+  # Skipped under --check, gcloud_check.rc is undefined and every task below fails.
+  check_mode: false
 
 - name: Set gcloud path fact
   ansible.builtin.set_fact:
@@ -69,6 +71,10 @@
     {{ gcloud_path }} auth activate-service-account
     --key-file={{ gcloud_sa_json_path }}
     --quiet
+  # Activating an already-active account changes nothing a caller can see, and
+  # the reads below cannot run under --check without it.
+  changed_when: false
+  check_mode: false
 
 - name: Read individual secrets from GCP Secret Manager
   shell: >-
@@ -77,7 +83,12 @@
     --project {{ gcp_project }}
   register: secrets_response
   with_items: "{{ secret_names }}"
-  no_log: false
+  # A read changes nothing. Under --check the caller still needs the values,
+  # or every task that consumes them runs against empty facts.
+  changed_when: false
+  check_mode: false
+  # Each result's stdout is a secret value.
+  no_log: true
 
 - name: Create secrets_dict dictionary
   set_fact:
